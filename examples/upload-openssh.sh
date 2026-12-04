@@ -42,4 +42,4 @@ sftp -v \
 	-o PreferredAuthentications=password,keyboard-interactive \
 	-P "$port" \
 	-b "$batch" \
-	"$username@$host" 2> >(grep -E 'kex: algorithm|Server host key|Authenticated|Permission denied|Transferred' >&2)
+	"$username@$host" 2> >(awk '!/^debug[0-9]: / || /kex: algorithm|Server host key|Authenticated|Transferred/' >&2)

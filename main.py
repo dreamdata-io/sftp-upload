@@ -5,6 +5,7 @@ import tempfile
 import argparse
 import getpass
 import importlib.metadata
+import logging
 
 REQUIREMENTS_FILE = 'requirements.txt'
 KNOWN_HOSTS = """ftp.dreamdata.io ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQDQQtl6pUnabMzYU/dmBlCmZ3ef8grqCDjnuWZBzevR9wiIbi6mWZhTLyRAlCTaB8EiLiBTeyGGRWXvQXSiXYoC7CpIu6x0u26XZIL6kOBt9qRo2DjIfMZuLOar191Zcj1WnANrzFrjw6cxBsNOS6E7hjzCfKqPU2b/ldLGBptm2C7gMUQSULaNzPLOqfhAC2TW5a+Ah9nLyZvxJL7+7fL3u76hIOS0uJqN4nsqncC4ql14GWr+zA2wltRVoYywAHqrDQqkfC/IDeURQzpzjb1WW+5vt51mVye+ULwmJxQXredo4X4AAdTNm8zyxnxZvKR7SbBfDlpxo3a3GF8Ohvc6wkBp8OnLdJexIw+ejtDZZiqWX4qqtOjUAS61a6u2wjgjTX7PpI2t4KVoZ09rLDkvDRu3bTKuj6FZ6qY7zq96Uo7W1guAEEgKr5NfgY3zcxxmFFL+SR5Yj+v06vPiA6AVaVOusz2Mfst0cnAyV7SuY/0CmrmS7S5XQbRsk5cHjhk=
@@ -61,14 +62,32 @@ def upload(sftp, local_dir, remote_dir, no_prompt):
                 print(f"Uploading file: {local_path} to {remote_path}")
 
 
+class KexCapture(logging.Handler):
+    def __init__(self):
+        super().__init__(logging.DEBUG)
+        self.algorithm = None
+
+    def emit(self, record):
+        message = record.getMessage()
+        if message.startswith('Kex: '):
+            self.algorithm = message[len('Kex: '):]
+
+
 def start_ssh(host, username, password):
     ssh = paramiko.SSHClient()
     with tempfile.NamedTemporaryFile(mode='w') as temp_known_hosts:
         temp_known_hosts.write(KNOWN_HOSTS)
         temp_known_hosts.flush()
         ssh.load_system_host_keys(temp_known_hosts.name)
-    ssh.connect(host, username=username, password=password, look_for_keys=False, allow_agent=False)
-    print(f"Key exchange: {ssh.get_transport().kex_engine.name}")
+    kex = KexCapture()
+    logger = logging.getLogger('paramiko.transport')
+    logger.addHandler(kex)
+    logger.setLevel(logging.DEBUG)
+    try:
+        ssh.connect(host, username=username, password=password, look_for_keys=False, allow_agent=False)
+    finally:
+        logger.removeHandler(kex)
+    print(f"Key exchange: {kex.algorithm}")
     return ssh
 
 
