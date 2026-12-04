@@ -2,7 +2,6 @@ import os
 import subprocess
 import sys
 import tempfile
-import paramiko
 import argparse
 import getpass
 import importlib.metadata
@@ -14,21 +13,24 @@ ftp.dreamdata.io ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDQEtBMtsoTrJYrHL23oxpoYxcl
 
 try:
     with open(REQUIREMENTS_FILE, 'r') as f:
-        requirements = f.read().splitlines()
+        requirements = [line for line in f.read().splitlines() if line.strip()]
 
-        for requirement in requirements:
-            try:
-                importlib.metadata.version(requirement.split('==')[0])
-            except importlib.metadata.PackageNotFoundError:
-                print(f"Installing requirement: {requirement}")
-                subprocess.check_call([sys.executable, '-m', 'pip', 'install', '-r', REQUIREMENTS_FILE])
-            except importlib.metadata.VersionConflict as e:
-                print(f"Version conflict: {e}")
-                sys.exit(1)
+    for requirement in requirements:
+        name, version = requirement.split('==')
+        try:
+            installed = importlib.metadata.version(name)
+        except importlib.metadata.PackageNotFoundError:
+            installed = None
+        if installed != version:
+            print(f"Installing requirement: {requirement}")
+            subprocess.check_call([sys.executable, '-m', 'pip', 'install', '-r', REQUIREMENTS_FILE])
+            break
 
 except subprocess.CalledProcessError as e:
     print(f"Failed to install requirements: {e}")
     sys.exit(1)
+
+import paramiko
 
 
 def prompt_bool(prompt):
@@ -62,10 +64,11 @@ def upload(sftp, local_dir, remote_dir, no_prompt):
 def start_ssh(host, username, password):
     ssh = paramiko.SSHClient()
     with tempfile.NamedTemporaryFile(mode='w') as temp_known_hosts:
-        temp_known_hosts.write()
+        temp_known_hosts.write(KNOWN_HOSTS)
         temp_known_hosts.flush()
         ssh.load_system_host_keys(temp_known_hosts.name)
     ssh.connect(host, username=username, password=password, look_for_keys=False, allow_agent=False)
+    print(f"Key exchange: {ssh.get_transport().kex_engine.name}")
     return ssh
 
 

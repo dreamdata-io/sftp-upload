@@ -1,1 +1,2 @@
-paramiko==3.5.0
+paramiko==5.1.0
+cryptography==51.0.1
