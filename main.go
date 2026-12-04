@@ -84,6 +84,17 @@ func main() {
 		HostKeyCallback:   loadHostKeys(),
 		HostKeyAlgorithms: []string{"ssh-ed25519"},
 		Timeout:           30 * time.Second,
+		Config: ssh.Config{
+			KeyExchanges: []string{
+				ssh.KeyExchangeMLKEM768X25519,
+				ssh.KeyExchangeCurve25519,
+				ssh.KeyExchangeECDHP256,
+				ssh.KeyExchangeECDHP384,
+				ssh.KeyExchangeECDHP521,
+				ssh.KeyExchangeDH14SHA256,
+				ssh.KeyExchangeDH16SHA512,
+			},
+		},
 	}
 
 	sshClient, err = ssh.Dial("tcp", fmt.Sprintf("%s:%d", host, port), sshConfig)
@@ -91,6 +102,10 @@ func main() {
 		panic(fmt.Sprintf("Failed to dial SSH: %v", err))
 	}
 	defer sshClient.Close()
+
+	if conn, ok := sshClient.Conn.(ssh.AlgorithmsConnMetadata); ok {
+		fmt.Println("Key exchange:", conn.Algorithms().KeyExchange)
+	}
 
 	// Create SFTP client
 	sftpClient, err = sftp.NewClient(sshClient)

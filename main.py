@@ -2,10 +2,10 @@ import os
 import subprocess
 import sys
 import tempfile
-import paramiko
 import argparse
 import getpass
 import importlib.metadata
+import logging
 
 REQUIREMENTS_FILE = 'requirements.txt'
 KNOWN_HOSTS = """ftp.dreamdata.io ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQDQQtl6pUnabMzYU/dmBlCmZ3ef8grqCDjnuWZBzevR9wiIbi6mWZhTLyRAlCTaB8EiLiBTeyGGRWXvQXSiXYoC7CpIu6x0u26XZIL6kOBt9qRo2DjIfMZuLOar191Zcj1WnANrzFrjw6cxBsNOS6E7hjzCfKqPU2b/ldLGBptm2C7gMUQSULaNzPLOqfhAC2TW5a+Ah9nLyZvxJL7+7fL3u76hIOS0uJqN4nsqncC4ql14GWr+zA2wltRVoYywAHqrDQqkfC/IDeURQzpzjb1WW+5vt51mVye+ULwmJxQXredo4X4AAdTNm8zyxnxZvKR7SbBfDlpxo3a3GF8Ohvc6wkBp8OnLdJexIw+ejtDZZiqWX4qqtOjUAS61a6u2wjgjTX7PpI2t4KVoZ09rLDkvDRu3bTKuj6FZ6qY7zq96Uo7W1guAEEgKr5NfgY3zcxxmFFL+SR5Yj+v06vPiA6AVaVOusz2Mfst0cnAyV7SuY/0CmrmS7S5XQbRsk5cHjhk=
@@ -14,21 +14,24 @@ ftp.dreamdata.io ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDQEtBMtsoTrJYrHL23oxpoYxcl
 
 try:
     with open(REQUIREMENTS_FILE, 'r') as f:
-        requirements = f.read().splitlines()
+        requirements = [line for line in f.read().splitlines() if line.strip()]
 
-        for requirement in requirements:
-            try:
-                importlib.metadata.version(requirement.split('==')[0])
-            except importlib.metadata.PackageNotFoundError:
-                print(f"Installing requirement: {requirement}")
-                subprocess.check_call([sys.executable, '-m', 'pip', 'install', '-r', REQUIREMENTS_FILE])
-            except importlib.metadata.VersionConflict as e:
-                print(f"Version conflict: {e}")
-                sys.exit(1)
+    for requirement in requirements:
+        name, version = requirement.split('==')
+        try:
+            installed = importlib.metadata.version(name)
+        except importlib.metadata.PackageNotFoundError:
+            installed = None
+        if installed != version:
+            print(f"Installing requirement: {requirement}")
+            subprocess.check_call([sys.executable, '-m', 'pip', 'install', '-r', REQUIREMENTS_FILE])
+            break
 
 except subprocess.CalledProcessError as e:
     print(f"Failed to install requirements: {e}")
     sys.exit(1)
+
+import paramiko
 
 
 def prompt_bool(prompt):
@@ -59,13 +62,32 @@ def upload(sftp, local_dir, remote_dir, no_prompt):
                 print(f"Uploading file: {local_path} to {remote_path}")
 
 
+class KexCapture(logging.Handler):
+    def __init__(self):
+        super().__init__(logging.DEBUG)
+        self.algorithm = None
+
+    def emit(self, record):
+        message = record.getMessage()
+        if message.startswith('Kex: '):
+            self.algorithm = message[len('Kex: '):]
+
+
 def start_ssh(host, username, password):
     ssh = paramiko.SSHClient()
     with tempfile.NamedTemporaryFile(mode='w') as temp_known_hosts:
-        temp_known_hosts.write()
+        temp_known_hosts.write(KNOWN_HOSTS)
         temp_known_hosts.flush()
         ssh.load_system_host_keys(temp_known_hosts.name)
-    ssh.connect(host, username=username, password=password, look_for_keys=False, allow_agent=False)
+    kex = KexCapture()
+    logger = logging.getLogger('paramiko.transport')
+    logger.addHandler(kex)
+    logger.setLevel(logging.DEBUG)
+    try:
+        ssh.connect(host, username=username, password=password, look_for_keys=False, allow_agent=False)
+    finally:
+        logger.removeHandler(kex)
+    print(f"Key exchange: {kex.algorithm}")
     return ssh
 
 
