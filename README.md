@@ -14,7 +14,7 @@ The server negotiates the hybrid post-quantum key exchange `mlkem768x25519-sha25
 |---|---|
 | Go CLI and script in this repository | As shipped: Go 1.24 or later, `golang.org/x/crypto` v0.45.0 |
 | Python script in this repository | `paramiko` 5.1.0 with `cryptography` 51.0.1, as pinned in [requirements.txt](requirements.txt) |
-| OpenSSH `sftp` | 10.0 or later by default; 9.9 or later with [examples/upload-openssh.sh](examples/upload-openssh.sh) |
+| OpenSSH `sftp` and `scp` | 10.0 or later by default; 9.9 or later with [examples/upload-openssh.sh](examples/upload-openssh.sh) |
 
 The server's host keys are pinned in [known_hosts](known_hosts). The ed25519 key fingerprint is `SHA256:Wv5/Mc1pj2wzuU30JufZotiHXfEzo9NiJ2w9jvt2Kjg`.
 
